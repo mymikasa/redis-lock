@@ -182,3 +182,33 @@ func TestRedisLockAutoRenewal(t *testing.T) {
 	lock.StopAutoRenewal()
 	lock.Release(ctx)
 }
+
+func TestRedisLockContextCanceled(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
+
+	ctx := context.Background()
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		t.Skip("Redis not available")
+	}
+
+	client.Del(ctx, "test:canceled")
+
+	lockProvider := NewRedisLock(client)
+
+	// Hold the lock
+	lock1, err := lockProvider.Acquire(ctx, "test:canceled", 5*time.Second)
+	require.NoError(t, err)
+
+	// Create a canceled context
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Try to acquire with canceled context using retry
+	opts := RetryOptions{MaxRetries: 5, RetryDelay: 100 * time.Millisecond}
+	_, err = lockProvider.AcquireWithRetry(canceledCtx, "test:canceled", 5*time.Second, opts)
+	require.ErrorIs(t, err, ErrContextCanceled)
+
+	lock1.Release(ctx)
+	client.Close()
+}

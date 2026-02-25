@@ -84,9 +84,18 @@ func (r *RedLock) Acquire(ctx context.Context, key string, ttl time.Duration) (*
 // AcquireWithRetry attempts to acquire a lock with retry logic
 func (r *RedLock) AcquireWithRetry(ctx context.Context, key string, ttl time.Duration, opts RetryOptions) (*Lock, error) {
 	for i := 0; i <= opts.MaxRetries; i++ {
+		// Check if context is canceled before attempting to acquire
+		if ctx.Err() != nil {
+			return nil, ErrContextCanceled
+		}
+
 		lock, err := r.Acquire(ctx, key, ttl)
 		if err == nil {
 			return lock, nil
+		}
+		// Check for context cancellation errors
+		if ctx.Err() != nil {
+			return nil, ErrContextCanceled
 		}
 		if !errors.Is(err, ErrQuorumNotReached) {
 			return nil, err
