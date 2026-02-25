@@ -11,6 +11,12 @@ type LockProvider interface {
 	AcquireWithRetry(ctx context.Context, key string, ttl time.Duration, opts RetryOptions) (*Lock, error)
 }
 
+// RetryOptions configures retry behavior for lock acquisition
+type RetryOptions struct {
+	MaxRetries  int           // Maximum number of retry attempts
+	RetryDelay  time.Duration // Delay between retry attempts
+}
+
 // Lock represents an acquired lock
 type Lock struct {
 	provider LockProvider
