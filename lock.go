@@ -17,6 +17,9 @@ type RetryOptions struct {
 	RetryDelay  time.Duration // Delay between retry attempts
 }
 
+// autoRenewal handles automatic lock renewal (stub - implemented in Task 6)
+type autoRenewal struct{}
+
 // Lock represents an acquired lock
 type Lock struct {
 	provider LockProvider
