@@ -55,3 +55,49 @@ func TestRedisLockAcquireAlreadyHeld(t *testing.T) {
 
 	lock1.Release(ctx)
 }
+
+func TestRedisLockRelease(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
+	ctx := context.Background()
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		t.Skip("Redis not available")
+	}
+	defer client.Close()
+
+	client.Del(ctx, "test:release")
+
+	lockProvider := NewRedisLock(client)
+	lock, err := lockProvider.Acquire(ctx, "test:release", 5*time.Second)
+	require.NoError(t, err)
+
+	err = lock.Release(ctx)
+	require.NoError(t, err)
+
+	// Verify lock is released
+	val := client.Get(ctx, "test:release").Val()
+	require.Empty(t, val)
+}
+
+func TestRedisLockReleaseNotHeld(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
+	ctx := context.Background()
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		t.Skip("Redis not available")
+	}
+	defer client.Close()
+
+	client.Del(ctx, "test:release2")
+
+	lockProvider := NewRedisLock(client)
+	lock, err := lockProvider.Acquire(ctx, "test:release2", 5*time.Second)
+	require.NoError(t, err)
+
+	// Release the lock
+	lock.Release(ctx)
+
+	// Try to release again
+	err = lock.Release(ctx)
+	require.ErrorIs(t, err, ErrLockNotHeld)
+}

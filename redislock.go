@@ -69,3 +69,25 @@ func (r *RedisLock) AcquireWithRetry(ctx context.Context, key string, ttl time.D
 	}
 	return nil, ErrLockAlreadyHeld
 }
+
+// release releases a lock (internal method called by Lock.Release)
+func (r *RedisLock) release(ctx context.Context, key string, value string) error {
+	// Use Lua script to ensure we only release locks we own
+	script := `
+		if redis.call("get", KEYS[1]) == ARGV[1] then
+			return redis.call("del", KEYS[1])
+		end
+		return 0
+	`
+
+	result, err := r.client.Eval(ctx, script, []string{key}, value).Int()
+	if err != nil {
+		return err
+	}
+
+	if result == 0 {
+		return ErrLockNotHeld
+	}
+
+	return nil
+}

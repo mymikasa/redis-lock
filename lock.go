@@ -27,7 +27,10 @@ type Lock struct {
 
 // Release releases the lock
 func (l *Lock) Release(ctx context.Context) error {
-	return nil
+	if rl, ok := l.provider.(*RedisLock); ok {
+		return rl.release(ctx, l.key, l.value)
+	}
+	return ErrLockNotHeld
 }
 
 // Extend extends the lock TTL
