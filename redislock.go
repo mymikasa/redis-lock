@@ -91,3 +91,24 @@ func (r *RedisLock) release(ctx context.Context, key string, value string) error
 
 	return nil
 }
+
+// extend extends the lock TTL (internal method)
+func (r *RedisLock) extend(ctx context.Context, key string, value string, ttl time.Duration) error {
+	script := `
+		if redis.call("get", KEYS[1]) == ARGV[1] then
+			return redis.call("pexpire", KEYS[1], ARGV[2])
+		end
+		return 0
+	`
+
+	result, err := r.client.Eval(ctx, script, []string{key}, value, int(ttl.Milliseconds())).Int()
+	if err != nil {
+		return err
+	}
+
+	if result == 0 {
+		return ErrLockNotHeld
+	}
+
+	return nil
+}

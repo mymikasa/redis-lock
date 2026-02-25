@@ -101,3 +101,54 @@ func TestRedisLockReleaseNotHeld(t *testing.T) {
 	err = lock.Release(ctx)
 	require.ErrorIs(t, err, ErrLockNotHeld)
 }
+
+func TestRedisLockExtend(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
+	ctx := context.Background()
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		t.Skip("Redis not available")
+	}
+	defer client.Close()
+
+	client.Del(ctx, "test:extend")
+
+	lockProvider := NewRedisLock(client)
+	lock, err := lockProvider.Acquire(ctx, "test:extend", 1*time.Second)
+	require.NoError(t, err)
+
+	// Extend the lock
+	err = lock.Extend(ctx, 5*time.Second)
+	require.NoError(t, err)
+
+	// Wait for original TTL to expire
+	time.Sleep(2 * time.Second)
+
+	// Lock should still be held (was extended)
+	val := client.Get(ctx, "test:extend").Val()
+	require.Equal(t, lock.Value(), val)
+
+	lock.Release(ctx)
+}
+
+func TestRedisLockExtendNotHeld(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
+	ctx := context.Background()
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		t.Skip("Redis not available")
+	}
+	defer client.Close()
+
+	client.Del(ctx, "test:extend2")
+
+	lockProvider := NewRedisLock(client)
+	lock, err := lockProvider.Acquire(ctx, "test:extend2", 1*time.Second)
+	require.NoError(t, err)
+
+	lock.Release(ctx)
+
+	// Try to extend a released lock
+	err = lock.Extend(ctx, 5*time.Second)
+	require.ErrorIs(t, err, ErrLockNotHeld)
+}

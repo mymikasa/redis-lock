@@ -35,7 +35,10 @@ func (l *Lock) Release(ctx context.Context) error {
 
 // Extend extends the lock TTL
 func (l *Lock) Extend(ctx context.Context, ttl time.Duration) error {
-	return nil
+	if rl, ok := l.provider.(*RedisLock); ok {
+		return rl.extend(ctx, l.key, l.value, ttl)
+	}
+	return ErrLockNotHeld
 }
 
 // Value returns the lock identifier
