@@ -23,21 +23,13 @@ func NewRedisLock(client *redis.Client) *RedisLock {
 func (r *RedisLock) Acquire(ctx context.Context, key string, ttl time.Duration) (*Lock, error) {
 	value := uuid.New().String()
 
-	// Use Lua script for atomic SET if not exists with expiry
-	script := `
-		if redis.call("exists", KEYS[1]) == 0 then
-			redis.call("set", KEYS[1], ARGV[1], "px", ARGV[2])
-			return 1
-		end
-		return 0
-	`
-
-	result, err := r.client.Eval(ctx, script, []string{key}, value, int(ttl.Milliseconds())).Int()
+	// Use SetNX for atomic SET if not exists with expiry
+	acquired, err := r.client.SetNX(ctx, key, value, ttl).Result()
 	if err != nil {
 		return nil, err
 	}
 
-	if result == 0 {
+	if !acquired {
 		return nil, ErrLockAlreadyHeld
 	}
 
