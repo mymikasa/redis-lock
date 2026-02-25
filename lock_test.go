@@ -20,18 +20,18 @@ func TestLockValueAndKey(t *testing.T) {
 	}
 }
 
-func TestLockReleasePlaceholder(t *testing.T) {
+func TestLockReleaseWithoutProvider(t *testing.T) {
 	lock := &Lock{}
 	err := lock.Release(context.Background())
-	if err != nil {
-		t.Errorf("expected nil error, got %v", err)
+	if err != ErrLockNotHeld {
+		t.Errorf("expected ErrLockNotHeld, got %v", err)
 	}
 }
 
-func TestLockExtendPlaceholder(t *testing.T) {
+func TestLockExtendWithoutProvider(t *testing.T) {
 	lock := &Lock{}
 	err := lock.Extend(context.Background(), 10000)
-	if err != nil {
-		t.Errorf("expected nil error, got %v", err)
+	if err != ErrLockNotHeld {
+		t.Errorf("expected ErrLockNotHeld, got %v", err)
 	}
 }
