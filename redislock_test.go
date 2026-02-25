@@ -152,3 +152,33 @@ func TestRedisLockExtendNotHeld(t *testing.T) {
 	err = lock.Extend(ctx, 5*time.Second)
 	require.ErrorIs(t, err, ErrLockNotHeld)
 }
+
+func TestRedisLockAutoRenewal(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
+	ctx := context.Background()
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		t.Skip("Redis not available")
+	}
+	defer client.Close()
+
+	client.Del(ctx, "test:autorenewal")
+
+	lockProvider := NewRedisLock(client)
+	lock, err := lockProvider.Acquire(ctx, "test:autorenewal", 500*time.Millisecond)
+	require.NoError(t, err)
+
+	// Start auto-renewal
+	lock.StartAutoRenewal(ctx, 500*time.Millisecond)
+
+	// Wait longer than the original TTL
+	time.Sleep(800 * time.Millisecond)
+
+	// Lock should still be held due to auto-renewal
+	val := client.Get(ctx, "test:autorenewal").Val()
+	require.Equal(t, lock.Value(), val)
+
+	// Stop auto-renewal
+	lock.StopAutoRenewal()
+	lock.Release(ctx)
+}

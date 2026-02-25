@@ -50,3 +50,17 @@ func (l *Lock) Value() string {
 func (l *Lock) Key() string {
 	return l.key
 }
+
+// StartAutoRenewal starts a background goroutine to auto-renew the lock
+func (l *Lock) StartAutoRenewal(ctx context.Context, ttl time.Duration) {
+	l.renewal = newAutoRenewal(ctx, l, ttl)
+	l.renewal.start()
+}
+
+// StopAutoRenewal stops the auto-renewal goroutine
+func (l *Lock) StopAutoRenewal() {
+	if l.renewal != nil {
+		l.renewal.stop()
+		l.renewal = nil
+	}
+}
