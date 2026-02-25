@@ -2,8 +2,10 @@ package redislock
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -15,4 +17,55 @@ type RedisLock struct {
 // NewRedisLock creates a new RedisLock instance
 func NewRedisLock(client *redis.Client) *RedisLock {
 	return &RedisLock{client: client}
+}
+
+// Acquire attempts to acquire a lock with the given key and TTL
+func (r *RedisLock) Acquire(ctx context.Context, key string, ttl time.Duration) (*Lock, error) {
+	value := uuid.New().String()
+
+	// Use Lua script for atomic SET if not exists with expiry
+	script := `
+		if redis.call("exists", KEYS[1]) == 0 then
+			redis.call("set", KEYS[1], ARGV[1], "px", ARGV[2])
+			return 1
+		end
+		return 0
+	`
+
+	result, err := r.client.Eval(ctx, script, []string{key}, value, int(ttl.Milliseconds())).Int()
+	if err != nil {
+		return nil, err
+	}
+
+	if result == 0 {
+		return nil, ErrLockAlreadyHeld
+	}
+
+	return &Lock{
+		provider: r,
+		key:      key,
+		value:    value,
+	}, nil
+}
+
+// AcquireWithRetry attempts to acquire a lock with retry logic
+func (r *RedisLock) AcquireWithRetry(ctx context.Context, key string, ttl time.Duration, opts RetryOptions) (*Lock, error) {
+	for i := 0; i <= opts.MaxRetries; i++ {
+		lock, err := r.Acquire(ctx, key, ttl)
+		if err == nil {
+			return lock, nil
+		}
+		if !errors.Is(err, ErrLockAlreadyHeld) {
+			return nil, err
+		}
+		if i < opts.MaxRetries {
+			select {
+			case <-time.After(opts.RetryDelay):
+				continue
+			case <-ctx.Done():
+				return nil, ErrContextCanceled
+			}
+		}
+	}
+	return nil, ErrLockAlreadyHeld
 }
