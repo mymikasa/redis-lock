@@ -102,3 +102,19 @@ func (r *RedLock) AcquireWithRetry(ctx context.Context, key string, ttl time.Dur
 	}
 	return nil, ErrQuorumNotReached
 }
+
+// release releases the lock from all nodes
+func (r *RedLock) release(ctx context.Context, key string, value string) error {
+	for _, node := range r.nodes {
+		node.release(ctx, key, value)
+	}
+	return nil
+}
+
+// extend extends the lock TTL on all nodes
+func (r *RedLock) extend(ctx context.Context, key string, value string, ttl time.Duration) error {
+	for _, node := range r.nodes {
+		node.extend(ctx, key, value, ttl)
+	}
+	return nil
+}

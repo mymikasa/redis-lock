@@ -27,18 +27,26 @@ type Lock struct {
 
 // Release releases the lock
 func (l *Lock) Release(ctx context.Context) error {
-	if rl, ok := l.provider.(*RedisLock); ok {
-		return rl.release(ctx, l.key, l.value)
+	switch p := l.provider.(type) {
+	case *RedisLock:
+		return p.release(ctx, l.key, l.value)
+	case *RedLock:
+		return p.release(ctx, l.key, l.value)
+	default:
+		return ErrLockNotHeld
 	}
-	return ErrLockNotHeld
 }
 
 // Extend extends the lock TTL
 func (l *Lock) Extend(ctx context.Context, ttl time.Duration) error {
-	if rl, ok := l.provider.(*RedisLock); ok {
-		return rl.extend(ctx, l.key, l.value, ttl)
+	switch p := l.provider.(type) {
+	case *RedisLock:
+		return p.extend(ctx, l.key, l.value, ttl)
+	case *RedLock:
+		return p.extend(ctx, l.key, l.value, ttl)
+	default:
+		return ErrLockNotHeld
 	}
-	return ErrLockNotHeld
 }
 
 // Value returns the lock identifier

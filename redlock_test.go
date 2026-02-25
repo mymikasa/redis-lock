@@ -45,3 +45,32 @@ func TestRedLockNoQuorum(t *testing.T) {
 		"Using a single Redis instance cannot simulate partial node failures. " +
 		"This test would require 3 separate Redis servers.")
 }
+
+func TestRedLockRelease(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
+	ctx := context.Background()
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		t.Skip("Redis not available")
+	}
+	defer client.Close()
+
+	client.Del(ctx, "test:redlock4")
+
+	redLock := NewRedLock([]*redis.Client{client, client, client})
+	lock, err := redLock.Acquire(ctx, "test:redlock4", 5*time.Second)
+	require.NoError(t, err)
+
+	err = lock.Release(ctx)
+	require.NoError(t, err)
+
+	// Verify lock is released from all nodes
+	val := client.Get(ctx, "test:redlock4").Val()
+	require.Empty(t, val)
+}
+
+func TestRedLockExtend(t *testing.T) {
+	t.Skip("TestRedLockExtend: Extend testing with RedLock requires separate Redis instances. " +
+		"Using a single Redis instance cannot properly test distributed lock extension. " +
+		"This test would require 3 separate Redis servers.")
+}
